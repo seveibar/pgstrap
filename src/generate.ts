@@ -8,11 +8,30 @@ import { dumpTree } from "pg-schema-dump"
 import path from "path"
 import { migrate } from "./migrate"
 
+const POSTGRES_ENV_VARS = [
+  "POSTGRES_URI",
+  "PG_URI",
+  "DATABASE_URL",
+  "DATABASE_URI",
+  "POSTGRES_HOST",
+  "POSTGRES_PORT",
+  "POSTGRES_USER",
+  "POSTGRES_USERNAME",
+  "POSTGRES_PASS",
+  "POSTGRES_PASSWORD",
+  "POSTGRES_DATABASE",
+  "POSTGRES_DB",
+  "POSTGRES_SSL",
+]
+
+const hasPostgresEnv = () =>
+  POSTGRES_ENV_VARS.some((key) => process.env[key] !== undefined)
+
 export const generate = async ({
   schemas,
   defaultDatabase,
   dbDir,
-  pglite = false,
+  pglite,
   migrationsDir,
 }: Pick<Context, "schemas" | "defaultDatabase" | "dbDir"> & {
   pglite?: boolean
@@ -21,7 +40,9 @@ export const generate = async ({
   dbDir = dbDir ?? "./src/db"
   migrationsDir = migrationsDir ?? path.join(dbDir, "migrations")
 
-  if (pglite) {
+  const usePglite = pglite ?? !hasPostgresEnv()
+
+  if (usePglite) {
     const { PGlite } = await import("@electric-sql/pglite")
     const { fromNodeSocket } = await import("pg-gateway/node")
     const net = await import("node:net")
