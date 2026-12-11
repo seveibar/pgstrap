@@ -38,15 +38,16 @@ npm install pgstrap --save-dev
 
 4. Edit the migration file in `src/db/migrations/`.
 
-5. Run the migration:
+5. Generate types and SQL from your migrations. This runs them in a fresh in-memory PGlite database, so no PostgreSQL server is required:
+
+   ```bash
+   bun run db:generate
+   ```
+
+6. To apply the migration to your configured PostgreSQL database, run:
 
    ```bash
    npm run db:migrate
-   ```
-
-6. Generate types and structure:
-   ```bash
-   npm run db:generate
    ```
 
 ## Usage
@@ -55,7 +56,7 @@ npm install pgstrap --save-dev
 
 - `npm run db:migrate` - Run pending migrations
 - `npm run db:reset` - Drop and recreate the database, then run all migrations
-- `npm run db:generate` - Generate types and structure dumps. Use `pgstrap generate --pglite` to run migrations against an in-memory PGlite instance.
+- `npm run db:generate` - Generate types and structure dumps from migrations using PGlite. For existing projects, set `"db:generate": "pgstrap generate --pglite"` in `package.json`. To read a running PostgreSQL database instead, use `npx pgstrap generate`.
 - `npm run db:create-migration` - Create a new migration file
 
 ### Configuration
