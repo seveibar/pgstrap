@@ -1,27 +1,50 @@
-import * as zg from "zapatos/generate"
+import path from "path"
 import {
   getConnectionStringFromEnv,
   getPgConnectionFromEnv,
 } from "pg-connection-from-env"
-import { Context } from "./get-project-context"
 import { dumpTree } from "pg-schema-dump"
-import path from "path"
+import * as zg from "zapatos/generate"
+import { Context } from "./get-project-context"
 import { migrate } from "./migrate"
+
+/**
+ * Returns true when a postgres database is configured through the
+ * environment (DATABASE_URL, PGURL, PGHOST or PGHOSTADDR). When no
+ * database is configured, `generate` falls back to an in-memory PGlite
+ * instance so that it can run without a live postgres server.
+ */
+export const hasDatabaseEnv = () =>
+  !!(
+    process.env.DATABASE_URL ||
+    process.env.PGURL ||
+    process.env.PGHOST ||
+    process.env.PGHOSTADDR
+  )
 
 export const generate = async ({
   schemas,
   defaultDatabase,
   dbDir,
-  pglite = false,
+  pglite,
   migrationsDir,
 }: Pick<Context, "schemas" | "defaultDatabase" | "dbDir"> & {
+  /**
+   * Force using an in-memory PGlite instance (true), a live postgres
+   * connection (false) or decide automatically based on the environment
+   * (undefined, the default): PGlite is used when no database is
+   * configured through the environment.
+   */
   pglite?: boolean
   migrationsDir?: string
 }) => {
   dbDir = dbDir ?? "./src/db"
   migrationsDir = migrationsDir ?? path.join(dbDir, "migrations")
 
-  if (pglite) {
+  const usePglite =
+    pglite === true || (pglite === undefined && !hasDatabaseEnv())
+
+  if (usePglite) {
     const { PGlite } = await import("@electric-sql/pglite")
     const { fromNodeSocket } = await import("pg-gateway/node")
     const net = await import("node:net")
