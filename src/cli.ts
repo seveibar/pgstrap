@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import yargs from "yargs"
-import { migrate, reset, generate, createMigration, initPgstrap } from "./"
+import { createMigration, generate, initPgstrap, migrate, reset } from "./"
 import { getProjectContext } from "./get-project-context"
 ;(yargs as any)
   .command("init", "initialize pgstrap", {}, async () => {
@@ -33,12 +33,15 @@ import { getProjectContext } from "./get-project-context"
   })
   .command(
     "generate",
-    "generate types and sql documentation from database",
+    "generate types and sql documentation from database (uses in-memory PGlite when no database is configured)",
     (yargs) => {
       yargs.option("pglite", { type: "boolean", default: false })
     },
     async (argv) => {
-      generate({ ...(await getProjectContext()), pglite: !!argv.pglite })
+      generate({
+        ...(await getProjectContext()),
+        pglite: argv.pglite === true ? true : undefined,
+      })
     },
   )
   .parse()
