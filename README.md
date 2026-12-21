@@ -1,4 +1,4 @@
-# pgstrap
+﻿# pgstrap
 
 [![npm version](https://badge.fury.io/js/pgstrap.svg)](https://badge.fury.io/js/pgstrap)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -55,7 +55,7 @@ npm install pgstrap --save-dev
 
 - `npm run db:migrate` - Run pending migrations
 - `npm run db:reset` - Drop and recreate the database, then run all migrations
-- `npm run db:generate` - Generate types and structure dumps. Use `pgstrap generate --pglite` to run migrations against an in-memory PGlite instance.
+- `npm run db:generate` - Generate types and structure dumps using an in-memory PGlite instance by default (no running Postgres server required). Pass `pgstrap generate --no-pglite` to connect to an external Postgres instance via `DATABASE_URL`.
 - `npm run db:create-migration` - Create a new migration file
 
 ### Configuration
@@ -143,3 +143,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 If you encounter any issues or have questions, please file an issue on the [GitHub repository](https://github.com/seveibar/pgstrap/issues).
 
 Happy coding with pgstrap! 🚀
+
