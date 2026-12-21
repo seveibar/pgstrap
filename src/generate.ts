@@ -1,4 +1,4 @@
-import * as zg from "zapatos/generate"
+﻿import * as zg from "zapatos/generate"
 import {
   getConnectionStringFromEnv,
   getPgConnectionFromEnv,
@@ -12,7 +12,7 @@ export const generate = async ({
   schemas,
   defaultDatabase,
   dbDir,
-  pglite = false,
+  pglite = true,
   migrationsDir,
 }: Pick<Context, "schemas" | "defaultDatabase" | "dbDir"> & {
   pglite?: boolean
@@ -115,3 +115,4 @@ export const generate = async ({
     schemas,
   })
 }
+
