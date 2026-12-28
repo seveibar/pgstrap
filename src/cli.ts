@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 import yargs from "yargs"
-import { migrate, reset, generate, createMigration, initPgstrap } from "./"
+import { createMigration, generate, initPgstrap, migrate, reset } from "./"
 import { getProjectContext } from "./get-project-context"
-;(yargs as any)
+
+const cli =
+  typeof yargs === "function"
+    ? (yargs as any)(process.argv.slice(2))
+    : (yargs as any)
+
+cli
   .command("init", "initialize pgstrap", {}, async () => {
     await initPgstrap({
       cwd: process.cwd(),
@@ -29,16 +35,22 @@ import { getProjectContext } from "./get-project-context"
     process.exit(0)
   })
   .command("migrate", "migrates the database", {}, async () => {
-    migrate(await getProjectContext())
+    await migrate(await getProjectContext())
   })
   .command(
     "generate",
     "generate types and sql documentation from database",
     (yargs) => {
-      yargs.option("pglite", { type: "boolean", default: false })
+      yargs.option("pglite", {
+        type: "boolean",
+        describe: "run migrations against an in-memory PGlite instance",
+      })
     },
     async (argv) => {
-      generate({ ...(await getProjectContext()), pglite: !!argv.pglite })
+      const ctx = await getProjectContext()
+      const usePglite =
+        typeof argv.pglite === "boolean" ? argv.pglite : (ctx.pglite ?? true)
+      await generate({ ...ctx, pglite: usePglite })
     },
   )
   .parse()
