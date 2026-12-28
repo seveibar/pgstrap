@@ -1,24 +1,37 @@
-import * as zg from "zapatos/generate"
-import {
-  getConnectionStringFromEnv,
-  getPgConnectionFromEnv,
-} from "pg-connection-from-env"
-import { Context } from "./get-project-context"
-import { dumpTree } from "pg-schema-dump"
+import fs from "fs"
+import type { Socket } from "node:net"
 import path from "path"
+import { getConnectionStringFromEnv } from "pg-connection-from-env"
+import { dumpTree } from "pg-schema-dump"
+import * as zg from "zapatos/generate"
+import { Context } from "./get-project-context"
 import { migrate } from "./migrate"
+
+const ENV_URI_KEYS = [
+  "DATABASE_URL",
+  "POSTGRES_URI",
+  "PG_URI",
+  "DATABASE_URI",
+] as const
+
+function quoteIdent(identifier: string): string {
+  return `"${identifier.replace(/"/g, '""')}"`
+}
 
 export const generate = async ({
   schemas,
   defaultDatabase,
   dbDir,
-  pglite = false,
+  cwd,
+  pglite = true,
   migrationsDir,
 }: Pick<Context, "schemas" | "defaultDatabase" | "dbDir"> & {
+  cwd?: string
   pglite?: boolean
   migrationsDir?: string
 }) => {
-  dbDir = dbDir ?? "./src/db"
+  const baseDir = cwd ?? process.cwd()
+  dbDir = dbDir ?? (cwd ? path.join(cwd, "src", "db") : "./src/db")
   migrationsDir = migrationsDir ?? path.join(dbDir, "migrations")
 
   if (pglite) {
@@ -27,17 +40,38 @@ export const generate = async ({
     const net = await import("node:net")
 
     const db = new PGlite()
+    await (db as any).waitReady
 
-    await migrate({
-      client: db as any,
-      migrationsDir,
-      defaultDatabase,
-      cwd: process.cwd(),
-      schemas,
-    })
+    for (const schema of schemas) {
+      if (schema !== "public") {
+        await db.query(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(schema)}`)
+      }
+    }
 
+    const hasMigrationFiles =
+      fs.existsSync(migrationsDir) &&
+      fs
+        .readdirSync(migrationsDir)
+        .some(
+          (entry) =>
+            !entry.startsWith(".") && /\.(js|cjs|mjs|ts|sql)$/i.test(entry),
+        )
+
+    if (hasMigrationFiles) {
+      await migrate({
+        client: db as any,
+        migrationsDir,
+        defaultDatabase,
+        cwd: baseDir,
+        schemas,
+      })
+    }
+
+    const activeSockets = new Set<Socket>()
     const server = net.createServer(async (socket) => {
-      const connection = await fromNodeSocket(socket, {
+      activeSockets.add(socket)
+      socket.on("close", () => activeSockets.delete(socket))
+      await fromNodeSocket(socket, {
         serverVersion: "16.3 (PGlite)",
         auth: {
           method: "password",
@@ -60,32 +94,50 @@ export const generate = async ({
       })
     })
 
-    await new Promise<void>((resolve) => server.listen(0, resolve))
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
     const port = (server.address() as any).port
     const connectionString = `postgres://postgres:postgres@127.0.0.1:${port}/postgres`
 
-    const prevDbUrl = process.env.DATABASE_URL
+    const savedEnv = new Map<string, string | undefined>()
+    for (const key of ENV_URI_KEYS) {
+      savedEnv.set(key, process.env[key])
+      delete process.env[key]
+    }
     process.env.DATABASE_URL = connectionString
 
-    await zg.generate({
-      db: {
-        connectionString,
-      },
-      schemas: Object.fromEntries(
-        schemas.map((s) => [s, { include: "*", exclude: [] }]),
-      ),
-      outDir: dbDir,
-    })
+    try {
+      await zg.generate({
+        db: {
+          connectionString,
+        },
+        schemas: Object.fromEntries(
+          schemas.map((s) => [s, { include: "*", exclude: [] }]),
+        ),
+        outDir: dbDir,
+      })
 
-    await dumpTree({
-      targetDir: path.join(dbDir, "structure"),
-      defaultDatabase: "postgres",
-      schemas,
-    })
-
-    server.close()
-    if (prevDbUrl === undefined) delete process.env.DATABASE_URL
-    else process.env.DATABASE_URL = prevDbUrl
+      await dumpTree({
+        targetDir: path.join(dbDir, "structure"),
+        defaultDatabase: "postgres",
+        schemas,
+      })
+    } finally {
+      for (const key of ENV_URI_KEYS) {
+        const prev = savedEnv.get(key)
+        if (prev === undefined) {
+          delete process.env[key]
+        } else {
+          process.env[key] = prev
+        }
+      }
+      for (const sock of activeSockets) {
+        sock.destroy()
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      if (typeof (db as any).close === "function") {
+        await (db as any).close()
+      }
+    }
     return
   }
 
